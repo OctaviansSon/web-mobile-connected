@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -30,6 +31,15 @@ import com.example.taskboard.vm.NEW_TASK
 import com.example.taskboard.vm.TeamViewModel
 import com.example.taskboard.vm.TeamsViewModel
 import com.example.taskboard.vm.factoryOf
+import com.example.taskboard.plan.ui.PlanDetailScreen
+import com.example.taskboard.plan.ui.PlanFormScreen
+import com.example.taskboard.plan.ui.PlanHistoryScreen
+import com.example.taskboard.plan.ui.PlanListScreen
+import com.example.taskboard.plan.vm.HistoryViewModel
+import com.example.taskboard.plan.vm.PlanDetailViewModel
+import com.example.taskboard.plan.vm.PlanFormViewModel
+import com.example.taskboard.plan.vm.PlanListViewModel
+import com.example.taskboard.plan.vm.planFactory
 
 object Routes {
     const val AUTH = "auth"
@@ -37,6 +47,12 @@ object Routes {
     const val CHEATS = "cheats"
     const val FOCUS = "focus"
     const val ACCOUNT = "account"
+    const val PLAN = "plan"
+    const val PLAN_DETAIL = "plan/{id}"
+    const val PLAN_FORM = "plan_form/{id}"       // id -1 = new task
+    const val HISTORY = "history"
+    fun planDetail(id: Long) = "plan/$id"
+    fun planForm(id: Long) = "plan_form/$id"
     const val TEAM = "team/{teamId}"
     const val TASK = "task/{teamId}/{taskId}"
     fun team(id: Int) = "team/$id"
@@ -47,6 +63,7 @@ private data class TopLevelItem(val route: String, val label: String, val icon: 
 
 private val topLevelItems = listOf(
     TopLevelItem(Routes.TEAMS, "Teams", Icons.Default.Home),
+    TopLevelItem(Routes.PLAN, "Plan", Icons.Default.CheckCircle),
     TopLevelItem(Routes.CHEATS, "Cheats", Icons.Default.Build),
     TopLevelItem(Routes.FOCUS, "Focus", Icons.Default.PlayArrow),
     TopLevelItem(Routes.ACCOUNT, "Account", Icons.Default.Person)
@@ -164,6 +181,72 @@ fun TaskBoardApp(app: PlannerApp) {
                 onSave = vm::save,
                 onDelete = vm::delete,
                 onRetry = vm::load
+            )
+        }
+
+        composable(Routes.PLAN) {
+            val vm: PlanListViewModel = viewModel(factory = planFactory { PlanListViewModel(app.planRepository) })
+            val state by vm.state.collectAsStateWithLifecycle()
+            PlanListScreen(
+                state = state,
+                onQuery = vm::onQuery,
+                onStatus = vm::onStatus,
+                onCategory = vm::onCategory,
+                onClearFilters = vm::clearFilters,
+                onAdvance = vm::advance,
+                onOpen = { nav.navigate(Routes.planDetail(it)) },
+                onAdd = { nav.navigate(Routes.planForm(-1)) },
+                onHistory = { nav.navigate(Routes.HISTORY) },
+                onUndo = vm::undo,
+                onMessageShown = vm::messageShown,
+                bottomBar = { AppBottomBar(Routes.PLAN, goTop) }
+            )
+        }
+
+        composable(Routes.PLAN_DETAIL, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("id") ?: -1L
+            val vm: PlanDetailViewModel = viewModel(key = "plan-detail-$id", factory = planFactory { PlanDetailViewModel(app.planRepository, id) })
+            val state by vm.state.collectAsStateWithLifecycle()
+            val deleted by vm.deleted.collectAsStateWithLifecycle()
+            LaunchedEffect(deleted) { if (deleted) nav.popBackStack() }
+            PlanDetailScreen(
+                state = state,
+                onBack = { nav.popBackStack() },
+                onTransition = vm::transition,
+                onEdit = { nav.navigate(Routes.planForm(id)) },
+                onDelete = vm::delete,
+                onOpenTask = { nav.navigate(Routes.planDetail(it)) },
+                onUndo = vm::undo,
+                onMessageShown = vm::messageShown
+            )
+        }
+
+        composable(Routes.PLAN_FORM, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("id") ?: -1L
+            val vm: PlanFormViewModel = viewModel(key = "plan-form-$id", factory = planFactory { PlanFormViewModel(app.planRepository, id.takeIf { it >= 0 }) })
+            val state by vm.state.collectAsStateWithLifecycle()
+            PlanFormScreen(
+                state = state,
+                onBack = { nav.popBackStack() },
+                onTitle = vm::onTitle,
+                onNotes = vm::onNotes,
+                onEstimate = vm::onEstimate,
+                onCategory = vm::onCategory,
+                onPriority = vm::onPriority,
+                onTogglePrerequisite = vm::togglePrerequisite,
+                onSave = vm::save
+            )
+        }
+
+        composable(Routes.HISTORY) {
+            val vm: HistoryViewModel = viewModel(factory = planFactory { HistoryViewModel(app.planRepository) })
+            val state by vm.state.collectAsStateWithLifecycle()
+            PlanHistoryScreen(
+                state = state,
+                onBack = { nav.popBackStack() },
+                onUndo = vm::undo,
+                onClear = vm::clear,
+                onMessageShown = vm::messageShown
             )
         }
 
