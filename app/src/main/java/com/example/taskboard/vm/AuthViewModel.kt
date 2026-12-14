@@ -3,6 +3,7 @@ package com.example.taskboard.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.taskboard.UserDto
+import com.example.taskboard.cache.RemoteCache
 import com.example.taskboard.data.AppResult
 import com.example.taskboard.data.Repository
 import com.example.taskboard.data.SessionStore
@@ -18,12 +19,14 @@ data class AuthUiState(
     val error: String? = null,
     val loggedIn: Boolean = false,
     val username: String = "",
-    val email: String = ""
+    val email: String = "",
+    val guest: Boolean = false   // browsing without an account: plan, focus timer and cheat sheet only
 )
 
 class AuthViewModel(
     private val repo: Repository,
-    private val session: SessionStore
+    private val session: SessionStore,
+    private val cache: RemoteCache
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -40,6 +43,7 @@ class AuthViewModel(
         // a 401 anywhere in the app ends the session
         viewModelScope.launch {
             repo.sessionExpired.collect {
+                cache.clear()   // the session is gone, so its cached data goes too
                 _state.update { it.copy(loggedIn = false, error = "Session expired, please sign in again") }
             }
         }
@@ -49,10 +53,21 @@ class AuthViewModel(
 
     fun clearError() = _state.update { it.copy(error = null) }
 
-    fun login(email: String, password: String) = submit { repo.login(_state.value.baseUrl, email, password) }
+    fun continueAsGuest() = _state.update { it.copy(guest = true, error = null) }
+
+    /** Leave guest mode to go to the sign-in screen. */
+    fun exitGuest() = _state.update { it.copy(guest = false, error = null) }
+
+    fun login(email: String, password: String) = submit {
+        cache.clear()   // never show data cached for a previous account
+        repo.login(_state.value.baseUrl, email, password)
+    }
 
     fun register(username: String, email: String, password: String) =
-        submit { repo.register(_state.value.baseUrl, username, email, password) }
+        submit {
+            cache.clear()
+            repo.register(_state.value.baseUrl, username, email, password)
+        }
 
     private fun submit(block: suspend () -> AppResult<UserDto>) {
         if (_state.value.loading) return
@@ -68,7 +83,11 @@ class AuthViewModel(
     }
 
     fun logout() {
-        session.clear()
-        _state.update { it.copy(loggedIn = false, username = "", email = "") }
+        _state.update { it.copy(loggedIn = false, guest = false, username = "", email = "") }
+        viewModelScope.launch {
+            repo.signOutOnServer()   // needs the token, so it runs before the session is cleared
+            cache.clear()            // the cached team data belongs to this user only
+            session.clear()
+        }
     }
 }

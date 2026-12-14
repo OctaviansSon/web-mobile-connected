@@ -12,6 +12,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -28,6 +29,7 @@ import com.example.taskboard.PlannerApp
 import com.example.taskboard.vm.AuthViewModel
 import com.example.taskboard.vm.TaskEditViewModel
 import com.example.taskboard.vm.NEW_TASK
+import com.example.taskboard.sync.StatusSyncScheduler
 import com.example.taskboard.vm.TeamViewModel
 import com.example.taskboard.vm.TeamsViewModel
 import com.example.taskboard.vm.factoryOf
@@ -86,20 +88,27 @@ fun AppBottomBar(current: String, onNavigate: (String) -> Unit) {
 @Composable
 fun TaskBoardApp(app: PlannerApp) {
     val nav = rememberNavController()
-    val authVm: AuthViewModel = viewModel(factory = factoryOf { AuthViewModel(app.repository, app.session) })
+    val authVm: AuthViewModel = viewModel(factory = factoryOf { AuthViewModel(app.repository, app.session, app.cache) })
     val focusVm: FocusViewModel = viewModel()
     val auth by authVm.state.collectAsStateWithLifecycle()
     val focus by focusVm.state.collectAsStateWithLifecycle()
     val startDestination = remember { if (app.session.token != null) Routes.TEAMS else Routes.AUTH }
 
-    // login -> Teams; logout / expired session -> back to the login screen
-    LaunchedEffect(auth.loggedIn) {
-        val route = nav.currentDestination?.route
-        if (auth.loggedIn && route == Routes.AUTH) {
-            nav.navigate(Routes.TEAMS) { popUpTo(Routes.AUTH) { inclusive = true } }
-        }
-        if (!auth.loggedIn && route != Routes.AUTH) {
-            nav.navigate(Routes.AUTH) { popUpTo(nav.graph.id) { inclusive = true } }
+    // Guests can use the offline study tools; teams and the account need a signed-in user.
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+    LaunchedEffect(auth.loggedIn, auth.guest, route) {
+        val area = route?.substringBefore('/').orEmpty()
+        val needsAccount = area == Routes.TEAMS || area == "team" || area == "task" || area == Routes.ACCOUNT
+        when {
+            auth.loggedIn && route == Routes.AUTH ->
+                nav.navigate(Routes.TEAMS) { popUpTo(Routes.AUTH) { inclusive = true } }
+            !auth.loggedIn && auth.guest && needsAccount ->
+                authVm.exitGuest()   // the effect runs again and lands on the sign-in screen
+            !auth.loggedIn && auth.guest && route == Routes.AUTH ->
+                nav.navigate(Routes.PLAN) { popUpTo(Routes.AUTH) { inclusive = true } }
+            !auth.loggedIn && !auth.guest && route != null && route != Routes.AUTH ->
+                nav.navigate(Routes.AUTH) { popUpTo(nav.graph.id) { inclusive = true } }
         }
     }
 
@@ -117,12 +126,13 @@ fun TaskBoardApp(app: PlannerApp) {
                 state = auth,
                 onBaseUrlChange = authVm::onBaseUrlChange,
                 onLogin = authVm::login,
-                onRegister = authVm::register
+                onRegister = authVm::register,
+                onGuest = authVm::continueAsGuest
             )
         }
 
         composable(Routes.TEAMS) {
-            val vm: TeamsViewModel = viewModel(factory = factoryOf { TeamsViewModel(app.repository) })
+            val vm: TeamsViewModel = viewModel(factory = factoryOf { TeamsViewModel(app.repository, app.cache) })
             val state by vm.state.collectAsStateWithLifecycle()
             TeamsScreen(
                 state = state,
@@ -138,7 +148,11 @@ fun TaskBoardApp(app: PlannerApp) {
             val teamId = entry.arguments?.getInt("teamId") ?: 0
             val vm: TeamViewModel = viewModel(
                 key = "team-$teamId",
-                factory = factoryOf { TeamViewModel(app.repository, teamId, app.session.userId) }
+                factory = factoryOf {
+                    TeamViewModel(app.repository, app.cache, teamId, app.session.userId) {
+                        StatusSyncScheduler.enqueue(app)
+                    }
+                }
             )
             val state by vm.state.collectAsStateWithLifecycle()
             TeamScreen(

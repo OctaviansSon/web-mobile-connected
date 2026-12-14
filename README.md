@@ -30,7 +30,7 @@ A personal learning path that is stored on the phone in a Room database (`plan.d
 | `plan_activity` | history entries, previous stage for undo | — |
 
 `PlanTaskDao` / `ActivityDao` → `PlanRepository` (transactions with `withTransaction`) → `ViewModel`s with `StateFlow` → screens with `collectAsStateWithLifecycle()`.
-The first launch fills the plan with a small sample path (once, tracked by the database contents).
+The plan starts empty: every task is created by the user.
 
 ## Architecture
 ```

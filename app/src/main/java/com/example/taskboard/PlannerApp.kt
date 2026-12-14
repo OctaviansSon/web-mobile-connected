@@ -1,10 +1,14 @@
 package com.example.taskboard
 
 import android.app.Application
+import com.example.taskboard.cache.CacheDatabase
+import com.example.taskboard.cache.RemoteCache
 import com.example.taskboard.data.Repository
 import com.example.taskboard.data.SessionStore
 import com.example.taskboard.plan.data.PlanDatabase
 import com.example.taskboard.plan.data.PlanRepository
+import com.example.taskboard.reminders.ReminderScheduler
+import com.example.taskboard.sync.StatusSyncScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,12 +24,19 @@ class PlannerApp : Application() {
         private set
     lateinit var planRepository: PlanRepository
         private set
+    lateinit var cache: RemoteCache
+        private set
 
     override fun onCreate() {
         super.onCreate()
         session = SessionStore(this)
         repository = Repository(session)
         planRepository = PlanRepository(PlanDatabase.create(this))
-        appScope.launch { planRepository.seedIfEmpty() }   // first launch only, data is kept in plan.db
+        cache = RemoteCache(CacheDatabase.create(this))
+        ReminderScheduler.schedule(this)
+        // changes made offline in a previous session are sent as soon as the network allows
+        appScope.launch {
+            if (cache.pendingCount() > 0) StatusSyncScheduler.enqueue(this@PlannerApp)
+        }
     }
 }

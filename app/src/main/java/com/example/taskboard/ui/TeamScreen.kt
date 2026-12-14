@@ -103,6 +103,13 @@ private fun BoardTab(
         SearchField(state.query, onQueryChange)
         StatusFilterRow(state.statusFilter, onStatusFilter)
         CategoryFilterRow(state.category, onCategoryFilter)
+        if (state.offline) {
+            Text(
+                "Offline: showing saved tasks. Changes will not be sent until you are back online.",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+        }
         if (state.tasks.isEmpty()) {
             EmptyState("No tasks here. Tap + to add one.")
         } else {

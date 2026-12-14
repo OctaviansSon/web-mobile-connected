@@ -10,6 +10,7 @@ interface ApiService {
     @POST("api/auth/register") suspend fun signUp(@Body body: RegisterBody): UserDto
     @POST("api/auth/login") suspend fun signIn(@Body body: LoginBody): TokenDto
     @GET("api/auth/me") suspend fun currentUser(): UserDto
+    @POST("api/auth/logout") suspend fun signOut(): Response<Unit>
 
     // teams
     @GET("api/teams") suspend fun listTeams(): List<TeamDto>

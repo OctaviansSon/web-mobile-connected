@@ -56,6 +56,7 @@ fun TeamsScreen(
                     contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 88.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (state.offline) item { OfflineBanner() }
                     items(state.teams, key = { it.id }) { team -> TeamCard(team) { onOpenTeam(team.id) } }
                 }
             }
@@ -111,5 +112,16 @@ private fun NewTeamDialog(onDismiss: () -> Unit, onCreate: (String, String) -> U
         },
         confirmButton = { Button(onClick = { onCreate(name, description) }, enabled = name.isNotBlank()) { Text("Create") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/** Shown when the server cannot be reached and the list comes from the local cache. */
+@Composable
+private fun OfflineBanner() {
+    Text(
+        "Offline: showing saved data. Pull to refresh when you are back online.",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
     )
 }

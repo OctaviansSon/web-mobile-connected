@@ -47,6 +47,31 @@ class Repository(private val session: SessionStore) {
         AppResult.Err("Invalid server address")
     }
 
+    /** Open (not done) tasks of every team the user belongs to. Used by the background reminder worker. */
+    suspend fun openTasksForReminders(): AppResult<List<TaskDto>> {
+        val teams = when (val result = call { listTeams() }) {
+            is AppResult.Ok -> result.value
+            is AppResult.Err -> return AppResult.Err(result.message, result.code)
+        }
+        val open = mutableListOf<TaskDto>()
+        for (team in teams) {
+            when (val result = call { listTasks(team.id) }) {
+                is AppResult.Ok -> open += result.value.filter { it.status != TaskStatus.DONE.apiValue }
+                is AppResult.Err -> return AppResult.Err(result.message, result.code)
+            }
+        }
+        return AppResult.Ok(open)
+    }
+
+    /** Tells the server to revoke the token. Best effort: offline or expired tokens are fine, the local session is cleared anyway. */
+    suspend fun signOutOnServer() {
+        try {
+            service().signOut()
+        } catch (e: Exception) {
+            // nothing to do: the token will expire on its own
+        }
+    }
+
     /** For DELETE endpoints that answer 204 No Content. */
     suspend fun callEmpty(block: suspend ApiService.() -> Response<Unit>): AppResult<Unit> = call {
         val response = block()

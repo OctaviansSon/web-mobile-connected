@@ -163,36 +163,8 @@ class PlanRepository(
 
     suspend fun clearHistory() = activity.clear()
 
-    /** First launch only: a small learning path with prerequisites. */
-    suspend fun seedIfEmpty() = db.withTransaction {
-        if (tasks.count() > 0) return@withTransaction
-        val dockerfile = seed("Write a multi-stage Dockerfile", Category.DOCKER, Priority.MEDIUM, TaskStatus.DONE, 30)
-        val compose = seed("Docker Compose: networks and volumes", Category.DOCKER, Priority.MEDIUM, TaskStatus.IN_PROGRESS, 45, dockerfile)
-        val deploy = seed("Deploy an app with Deployment + Service", Category.KUBERNETES, Priority.HIGH, TaskStatus.BACKLOG, 60, compose)
-        seed("etcd backup and restore", Category.KUBERNETES, Priority.HIGH, TaskStatus.BACKLOG, 60, deploy)
-        seed("Troubleshoot CrashLoopBackOff", Category.KUBERNETES, Priority.MEDIUM, TaskStatus.BACKLOG, 45, deploy)
-        val modules = seed("Terraform modules and variables", Category.TERRAFORM, Priority.MEDIUM, TaskStatus.DONE, 40)
-        seed("Terraform remote state in S3", Category.TERRAFORM, Priority.HIGH, TaskStatus.BACKLOG, 50, modules)
-        seed("Design a VPC with public/private subnets", Category.AWS, Priority.HIGH, TaskStatus.BACKLOG, 60)
-        Unit
-    }
-
     // ------------------------------------------------------------------ helpers
 
-    private suspend fun seed(
-        title: String, category: Category, priority: Priority, status: TaskStatus, minutes: Int, vararg prerequisites: Long
-    ): Long {
-        val time = now()
-        val id = tasks.insert(
-            PlanTaskEntity(
-                title = title, notes = "", category = category, priority = priority, status = status,
-                estimateMinutes = minutes, createdAt = time, updatedAt = time
-            )
-        )
-        tasks.addLinks(prerequisites.map { PrerequisiteEntity(id, it) })
-        log(ActivityKind.CREATED, id, title, category.label)
-        return id
-    }
 
     private suspend fun graph(): Map<Long, Set<Long>> =
         tasks.allLinks().groupBy({ it.taskId }, { it.prerequisiteId }).mapValues { it.value.toSet() }
